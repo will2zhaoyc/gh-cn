@@ -240,7 +240,7 @@ runtime_precheck() {
       exit 1
       ;;
     *)
-      err "不支持的操作系统: $os（仅支持 macOS / Linux / WSL）"
+      err "不支持的操作系统: ${os}（仅支持 macOS / Linux / WSL）"
       exit 1
       ;;
   esac
@@ -839,7 +839,7 @@ print_route_plan() {
   done <<EOF
 $ips
 EOF
-  section "路由计划（$op，route=$route，仅打印不执行）"
+  section "路由计划（${op}，route=${route}，仅打印不执行）"
   if [ "$allow_direct" = 1 ]; then
     n=$((n + 1))
     if [ -n "$OPT_IP" ]; then
@@ -925,7 +925,7 @@ routed_dispatch() {
         [ -n "$ip" ] || continue
         info "直连尝试: $ip"
         if direct_attempt "$op" "$ip"; then
-          ok "完成（直连 $ip）"
+          ok "完成（直连 ${ip}）"
           return 0
         fi
         warn "直连 $ip 失败，切换下一条路由"
@@ -1132,7 +1132,7 @@ start_async() {
   local -a child=(bash "$SCRIPT_PATH" __run "$id" "$cmd" -- "$@")
   spawn_detached "$log" "${child[@]}"
   printf '%s\n' "$SPAWNED_PID" > "$JOBS_DIR/$id.pid" 2>/dev/null || true
-  ok "已启动后台任务 $id（$cmd）"
+  ok "已启动后台任务 ${id}（${cmd}）"
   info "查看进度: gh-cn job $id --follow"
   return 0
 }
@@ -1246,7 +1246,7 @@ parse_common_flags() {
   done
   case "$OPT_ROUTE" in
     ""|auto|direct|mirror) ;;
-    *) err "无效的 --route 值: $OPT_ROUTE（可选 auto|direct|mirror）"; exit 2 ;;
+    *) err "无效的 --route 值: ${OPT_ROUTE}（可选 auto|direct|mirror）"; exit 2 ;;
   esac
   if [ -n "$OPT_IP" ]; then
     if ! is_ipv4 "$OPT_IP"; then
@@ -1519,7 +1519,7 @@ cmd_push() {
     if git -c "http.curloptResolve=github.com:443:$ip" \
       -c "http.lowSpeedLimit=1000" -c "http.lowSpeedTime=45" \
       push "${GIT_ARGS[@]+"${GIT_ARGS[@]}"}"; then
-      ok "完成（直连推送 $ip）"
+      ok "完成（直连推送 ${ip}）"
       return 0
     fi
     warn "直连 $ip 推送失败，切换下一条路由"
@@ -1587,7 +1587,7 @@ EOF
     done <<EOF
 $ips
 EOF
-    info "缓存文件: $IPCACHE（TTL ${TTL}s）"
+    info "缓存文件: ${IPCACHE}（TTL ${TTL}s）"
     return 0
   fi
 
@@ -1618,11 +1618,11 @@ cmd_doctor() {
   code="$(curl -sS -m 10 -o /dev/null -w '%{http_code}' https://github.com 2>/dev/null)" || code="000"
   case "$code" in
     2??|3??)
-      ok "https://github.com 可达（HTTP $code）"
+      ok "https://github.com 可达（HTTP ${code}）"
       https_ok=1
       ;;
     *)
-      warn "https://github.com 不可达（HTTP $code）"
+      warn "https://github.com 不可达（HTTP ${code}）"
       ;;
   esac
   info "说明：HTTPS 可达 ≠ git 协议可用，最终以协议级探活为准"
@@ -1764,7 +1764,7 @@ EOF
     [ -n "${ip:-}" ] || continue
     case "$seen" in
       *" $dom "*)
-        info "跳过重复域名: $dom（保留首个条目）"
+        info "跳过重复域名: ${dom}（保留首个条目）"
         continue
         ;;
     esac
@@ -1841,7 +1841,7 @@ EOF
   } > "$blockfile"
 
   if [ "$dry" = 1 ]; then
-    section "hosts 预览块（--dry-run，未写入 $HOSTS_FILE）"
+    section "hosts 预览块（--dry-run，未写入 ${HOSTS_FILE}）"
     while IFS= read -r line || [ -n "$line" ]; do
       printf '%s\n' "$line"
     done < "$blockfile"
@@ -2146,7 +2146,7 @@ cmd_config() {
       route="$(config_get route)"
       mirror="$(config_get mirror_base)"
       policy="$(config_get push_policy)"
-      section "配置（$CONFIG_FILE）"
+      section "配置（${CONFIG_FILE}）"
       printf '  %-14s = %-52s # 通道偏好: auto | direct | mirror\n' "route" "$route"
       printf '  %-14s = %-52s # 镜像前缀 URL\n' "mirror_base" "$mirror"
       printf '  %-14s = %-52s # github 推送策略: allow | deny\n' "push_policy" "$policy"
@@ -2294,7 +2294,7 @@ cmd_job_cancel() {
   local st=""
   st="$(job_state_field "$f" state)" || st=""
   if [ "$st" != "running" ]; then
-    warn "任务已结束（$st），无需取消"
+    warn "任务已结束（${st}），无需取消"
     return 0
   fi
   local pid=""
@@ -2397,7 +2397,7 @@ cmd_job_show() {
       fi
     done
     st="$(job_state_field "$f" state)" || st=""
-    ok "任务结束: $st（耗时 $(job_elapsed "$f")s）"
+    ok "任务结束: ${st}（耗时 $(job_elapsed "$f")s）"
     return 0
   fi
   return 0
