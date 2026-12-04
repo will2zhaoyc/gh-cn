@@ -1,0 +1,115 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, macos-latest ]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 环境信息
+        run: |
+          bash --version | head -1
+          git --version
+          curl --version | head -1
+          python3 --version
+
+      - name: 语法与可执行位
+        run: |
+          bash -n gh-cn.sh
+          test -x gh-cn.sh
+
+      - name: macOS 系统 bash 兼容性
+        if: runner.os == 'macOS'
+        run: |
+          /bin/bash --version | head -1
+          /bin/bash -n gh-cn.sh
+          test "$(/bin/bash gh-cn.sh -v)" = "gh-cn v1.0.0"
+
+      - name: 版本 / 帮助 / 退出码
+        run: |
+          set -eu
+          test "$(./gh-cn.sh -v)" = "gh-cn v1.0.0"
+          help_output="$(./gh-cn.sh --help)"
+          printf '%s\n' "$help_output" | grep -q 'gh-cn v1.0.0'
+          for cmd in clone pull fetch ls-remote push probe doctor hosts setup status disable config mirror jobs job version; do
+            ./gh-cn.sh "$cmd" -h >/dev/null
+          done
+          ./gh-cn.sh hosts update -h >/dev/null
+          ./gh-cn.sh hosts restore -h >/dev/null
+          ./gh-cn.sh config get -h >/dev/null
+          ./gh-cn.sh config set -h >/dev/null
+          ./gh-cn.sh config list -h >/dev/null
+          ./gh-cn.sh mirror list -h >/dev/null
+          ./gh-cn.sh job cancel -h >/dev/null
+
+          rc=0
+          ./gh-cn.sh definitely-not-a-command >/dev/null 2>&1 || rc=$?
+          test "$rc" -eq 2
+
+          rc=0
+          ./gh-cn.sh clone >/dev/null 2>&1 || rc=$?
+          test "$rc" -eq 2
+
+          rc=0
+          ./gh-cn.sh hosts bogus >/dev/null 2>&1 || rc=$?
+          test "$rc" -eq 2
+
+      - name: 离线功能冒烟
+        run: |
+          set -eu
+          export HOME="$(mktemp -d)"
+
+          ./gh-cn.sh status --json > /tmp/status.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open('/tmp/status.json'))
+          assert d['route'] == 'auto', d
+          assert isinstance(d['cached_ips'], list), d
+          assert isinstance(d['jobs'], int), d
+          assert d['mirror_base'].startswith('https://'), d
+          PY
+
+          ./gh-cn.sh jobs --json > /tmp/jobs.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open('/tmp/jobs.json'))
+          assert d == [], d
+          PY
+
+          ./gh-cn.sh config set route direct >/dev/null
+          test "$(./gh-cn.sh config get route)" = "direct"
+          ./gh-cn.sh config set route auto >/dev/null
+          ./gh-cn.sh config list | grep -q 'push_policy'
+          ./gh-cn.sh mirror list | grep -q 'mirror_base'
+
+          ./gh-cn.sh clone https://github.com/octocat/Hello-World.git /tmp/gh-cn-ci --dry-run > /tmp/plan.txt
+          grep -q '仅当仓库公开' /tmp/plan.txt
+          test ! -e /tmp/gh-cn-ci
+
+      - name: 敏感信息扫描
+        run: |
+          set -eu
+          if git grep -nE 'ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|BEGIN (RSA|OPENSSH) PRIVATE KEY'; then
+            echo "发现疑似凭据/私钥，禁止提交"
+            exit 1
+          fi

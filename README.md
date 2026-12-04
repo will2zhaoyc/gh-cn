@@ -1,5 +1,9 @@
 # gh-cn
 
+[![CI](https://github.com/will2zhaoyc/gh-cn/actions/workflows/ci.yml/badge.svg)](https://github.com/will2zhaoyc/gh-cn/actions/workflows/ci.yml)
+[![GitHub release](https://img.shields.io/github/v/release/will2zhaoyc/gh-cn)](https://github.com/will2zhaoyc/gh-cn/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 `gh-cn` 是一个在中国大陆网络环境下稳定访问 GitHub 的 git 加速命令行工具。它不修改你的 git 环境，而是在每次操作时**智能选择路由**：优先直连真实可用的 GitHub IP，直连全部失败时自动换到公网镜像重试。
 
 - **单文件 Bash 脚本**，无编译、无常驻进程。
@@ -25,24 +29,36 @@
 
 ## 安装
 
+**方式 1：从 GitHub 克隆（推荐，便于升级）**
+
 ```bash
-# 1. 赋予执行权限
+git clone https://github.com/will2zhaoyc/gh-cn.git
+cd gh-cn
 chmod +x gh-cn.sh
 
-# 2. 安装到 PATH（二选一）
+# 安装到 PATH（二选一）
 
-# 方式 A：系统级（需要 sudo）
+# A. 系统级（需要 sudo）
 sudo ln -sf "$(pwd)/gh-cn.sh" /usr/local/bin/gh-cn
 
-# 方式 B：免 sudo，安装到用户目录
+# B. 免 sudo，安装到用户目录
 mkdir -p ~/.local/bin
 ln -sf "$(pwd)/gh-cn.sh" ~/.local/bin/gh-cn
 
-# 3. 确认
+# 确认
 gh-cn -v
 ```
 
-> 若使用方式 B，请确保 `~/.local/bin` 已在 `PATH` 中（例如在 `~/.bashrc` / `~/.zshrc` 里 `export PATH="$HOME/.local/bin:$PATH"`）。
+**方式 2：直接下载 Release 中的单文件脚本**
+
+```bash
+curl -fsSLO https://github.com/will2zhaoyc/gh-cn/releases/latest/download/gh-cn.sh
+chmod +x gh-cn.sh
+
+# 之后按方式 1 的第 2 步建软链即可
+```
+
+> 若使用 `~/.local/bin`，请确保它已在 `PATH` 中（例如在 `~/.bashrc` / `~/.zshrc` 里 `export PATH="$HOME/.local/bin:$PATH"`）。
 
 ## 快速上手
 
@@ -255,6 +271,23 @@ rm -f ~/.local/bin/gh-cn
 rm -rf ~/.config/gh-cn
 ```
 
+## 开发与测试
+
+CI 工作流 [`ci.yml`](.github/workflows/ci.yml) 在 Ubuntu 与 macOS 上运行；macOS 额外用系统自带 `/bin/bash`（3.2）验证兼容性。覆盖：
+
+- `bash -n` 语法检查与可执行位
+- `-v` / `--help` / 每个子命令 `-h` / 未知命令与缺参数退出码（2）
+- 不依赖网络的离线冒烟：`status --json`、`jobs --json`、`config get/set`、`mirror list`、`clone --dry-run`
+- 敏感信息扫描（token / 私钥特征）
+
+本地自检：
+
+```bash
+bash -n gh-cn.sh
+./gh-cn.sh -v
+./gh-cn.sh --help
+```
+
 ## 故障排查
 
 | 症状 | 原因 | 处理 |
@@ -278,3 +311,7 @@ gh-cn probe --no-cache
 gh-cn status
 gh-cn jobs
 ```
+
+## 许可证
+
+本项目基于 [MIT License](LICENSE) 发布，Copyright (c) 2026 will2zhaoyc。
