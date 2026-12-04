@@ -206,7 +206,7 @@ resolve_script_path() {
 }
 
 ensure_dirs() {
-  mkdir -p "$CONFIG_DIR" "$JOBS_DIR" 2>/dev/null || true
+  mkdir -p "$CONFIG_DIR" "$JOBS_DIR" 2>/dev/null
 }
 
 is_ipv4() {
@@ -358,7 +358,10 @@ config_set() {
       esac
       ;;
   esac
-  ensure_dirs
+  if ! ensure_dirs; then
+    err "无法创建配置目录: $CONFIG_DIR（请检查该路径权限）"
+    return 1
+  fi
   tmp="$CONFIG_FILE.tmp.$$"
   {
     if [ -f "$CONFIG_FILE" ]; then
@@ -378,7 +381,9 @@ config_set() {
 }
 
 ensure_default_config() {
-  ensure_dirs
+  if ! ensure_dirs; then
+    return 1
+  fi
   if [ ! -f "$CONFIG_FILE" ]; then
     {
       printf 'route=%s\n' "$DEFAULT_ROUTE"
@@ -590,15 +595,23 @@ EOF
 
 cache_write() {
   local ips="${1:-}" tmp
-  ensure_dirs
+  # 缓存是可选的：配置目录不可写时静默跳过，不影响探测/路由本身
+  if ! ensure_dirs; then
+    return 0
+  fi
   tmp="$IPCACHE.tmp.$$"
-  {
+  if ! {
     now_epoch
     if [ -n "$ips" ]; then
       printf '%s\n' "$ips"
     fi
-  } > "$tmp"
-  mv "$tmp" "$IPCACHE"
+  } > "$tmp" 2>/dev/null; then
+    rm -f "$tmp" 2>/dev/null || true
+    return 0
+  fi
+  if ! mv "$tmp" "$IPCACHE" 2>/dev/null; then
+    rm -f "$tmp" 2>/dev/null || true
+  fi
   return 0
 }
 
@@ -1105,7 +1118,10 @@ spawn_detached() {
 start_async() {
   local cmd="$1"
   shift
-  ensure_dirs
+  if ! ensure_dirs; then
+    err "无法创建任务目录: $JOBS_DIR（请检查 ~/.config 权限）"
+    return 1
+  fi
   if [ -z "$SCRIPT_PATH" ] || [ ! -f "$SCRIPT_PATH" ]; then
     err "无法定位脚本文件，--async 不可用"
     return 1
@@ -1859,7 +1875,12 @@ EOF
     return 1
   fi
 
-  ensure_dirs
+  if ! ensure_dirs; then
+    err "无法创建备份目录: $CONFIG_DIR"
+    rm -f "$tmpd"/* 2>/dev/null || true
+    rmdir "$tmpd" 2>/dev/null || true
+    return 1
+  fi
   if ! cp -p "$HOSTS_FILE" "$HOSTS_BACKUP" 2>/dev/null; then
     err "备份 $HOSTS_FILE 失败，已中止写入"
     rm -f "$tmpd"/* 2>/dev/null || true
@@ -1940,7 +1961,10 @@ cmd_setup() {
   done
 
   section "1/4 环境与配置目录"
-  ensure_dirs
+  if ! ensure_dirs; then
+    err "无法创建配置目录: $CONFIG_DIR（请检查权限）"
+    return 1
+  fi
   ok "配置目录: $CONFIG_DIR"
 
   section "2/4 强制刷新 IP 探测"
@@ -1973,7 +1997,10 @@ EOF
   fi
 
   section "4/4 写入默认配置并运行诊断"
-  ensure_default_config
+  if ! ensure_default_config; then
+    err "写入默认配置失败: $CONFIG_FILE"
+    return 1
+  fi
   info "route=$(config_get route)  mirror_base=$(config_get mirror_base)  push_policy=$(config_get push_policy)"
   cmd_doctor
   return 0
@@ -2081,7 +2108,7 @@ EOF
       local tmp=""
       tmp="$(mktemp "${TMPDIR:-/tmp}/gh-cn-hosts.XXXXXX" 2>/dev/null)" || tmp=""
       if [ -n "$tmp" ]; then
-        ensure_dirs
+        ensure_dirs 2>/dev/null || true
         cp -p "$HOSTS_FILE" "$HOSTS_BACKUP" 2>/dev/null || true
         filter_existing_hosts > "$tmp"
         if sudo tee "$HOSTS_FILE" < "$tmp" >/dev/null 2>&1; then
