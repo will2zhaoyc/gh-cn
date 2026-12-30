@@ -1,0 +1,13 @@
+[Unit]
+Description=Periodic gh-cn direct-IP probe cache warmup for %i
+Documentation=https://github.com/will2zhaoyc/gh-cn/blob/main/docs/ecs-deployment.md
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+RandomizedDelaySec=30s
+Persistent=true
+Unit=gh-cn-probe@%i.service
+
+[Install]
+WantedBy=timers.target

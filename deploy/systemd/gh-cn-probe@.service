@@ -1,0 +1,23 @@
+[Unit]
+Description=gh-cn direct-IP probe cache warmup for %i
+Documentation=https://github.com/will2zhaoyc/gh-cn/blob/main/docs/ecs-deployment.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=%i
+Group=%i
+Environment=GH_CN_NONINTERACTIVE=1
+Environment=GH_CN_NO_NOTIFY=1
+# probe 在无可用直连 IP 时返回 1；这是正常的探测结果（走镜像回退），不应标记为服务故障
+SuccessExitStatus=0 1
+ExecStart=/usr/local/bin/gh-cn probe --no-cache
+TimeoutStartSec=45s
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

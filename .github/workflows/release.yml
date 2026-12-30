@@ -1,0 +1,67 @@
+name: Release Verify & Package
+
+on:
+  push:
+    tags: [ 'v*' ]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-and-release:
+    name: verify tag/version and publish artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: 校验 tag 名与 VERSION 严格一致，且 Release 不存在
+        run: |
+          set -euo pipefail
+          ver="$(sed -n 's/^VERSION="\([^"]*\)".*/\1/p' gh-cn.sh)"
+          echo "VERSION=$ver, tag=$GITHUB_REF_NAME"
+          if [ "$GITHUB_REF_NAME" != "v$ver" ]; then
+            echo "::error::tag ($GITHUB_REF_NAME) 与 gh-cn.sh VERSION (v$ver) 不一致，拒绝发布"
+            exit 1
+          fi
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "::error::Release $GITHUB_REF_NAME 已存在，拒绝覆盖或移动已发布版本"
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: 语法、ShellCheck 与离线回归测试
+        run: |
+          set -euo pipefail
+          bash -n gh-cn.sh install.sh tests/*.sh
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+          fi
+          shellcheck -S warning gh-cn.sh install.sh
+          bash tests/run-tests.sh
+
+      - name: 打包并生成 SHA256SUMS
+        run: |
+          set -euo pipefail
+          test -x gh-cn.sh
+          test -x install.sh
+          sha256sum gh-cn.sh install.sh > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: 创建新 Release 并上传产物（从不移动或覆盖已有 tag）
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            gh-cn.sh install.sh SHA256SUMS \
+            --verify-tag \
+            --generate-notes \
+            --title "$GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}
