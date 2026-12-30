@@ -3,8 +3,14 @@ name: CI
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
   pull_request:
     branches: [ main ]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
 
 permissions:
   contents: read
@@ -15,29 +21,20 @@ concurrency:
 
 jobs:
   test:
-    name: test (${{ matrix.os }}, bash=${{ matrix.label }})
+    name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            label: default
-            bash_bin: bash
-          - os: macos-latest
-            label: default
-            bash_bin: bash
-          - os: macos-latest
-            label: system-3.2
-            bash_bin: /bin/bash
+        os: [ ubuntu-latest, macos-latest ]
 
     steps:
       - uses: actions/checkout@v4
 
       - name: 环境信息
         run: |
-          "${{ matrix.bash_bin }}" --version | head -1
+          bash --version | head -1
           git --version
           curl --version | head -1
           python3 --version
@@ -46,7 +43,7 @@ jobs:
         run: |
           set -euo pipefail
           bash -n gh-cn.sh install.sh tests/*.sh
-          "${{ matrix.bash_bin }}" -n gh-cn.sh install.sh tests/*.sh
+          /bin/bash -n gh-cn.sh install.sh tests/*.sh
           test -x gh-cn.sh
           test -x install.sh
           test -x tests/run-tests.sh
@@ -56,51 +53,58 @@ jobs:
           set -euo pipefail
           ver="$(sed -n 's/^VERSION="\([^"]*\)".*/\1/p' gh-cn.sh)"
           test -n "$ver"
-          test "$("$BASH_BIN" gh-cn.sh -v)" = "gh-cn v$ver"
-          test "$("$BASH_BIN" gh-cn.sh --version)" = "gh-cn v$ver"
-          test "$("$BASH_BIN" gh-cn.sh version)" = "gh-cn v$ver"
-          "$BASH_BIN" gh-cn.sh --help | grep -q "gh-cn v$ver"
-        env:
-          BASH_BIN: ${{ matrix.bash_bin }}
+          for b in bash /bin/bash; do
+            test "$("$b" gh-cn.sh -v)" = "gh-cn v$ver"
+            test "$("$b" gh-cn.sh --version)" = "gh-cn v$ver"
+            test "$("$b" gh-cn.sh version)" = "gh-cn v$ver"
+            "$b" gh-cn.sh --help | grep -q "gh-cn v$ver"
+          done
 
       - name: 帮助与用法错误退出码冒烟
         run: |
           set -euo pipefail
-          b="$BASH_BIN"
-          for cmd in clone pull fetch ls-remote push probe doctor hosts setup status disable config mirror jobs job version; do
-            "$b" gh-cn.sh "$cmd" -h >/dev/null
-          done
-          "$b" install.sh -h >/dev/null
-          "$b" gh-cn.sh hosts update -h >/dev/null
-          "$b" gh-cn.sh hosts restore -h >/dev/null
-          "$b" gh-cn.sh config get -h >/dev/null
-          "$b" gh-cn.sh config set -h >/dev/null
-          "$b" gh-cn.sh config list -h >/dev/null
-          "$b" gh-cn.sh mirror list -h >/dev/null
-          "$b" gh-cn.sh mirror test -h >/dev/null
-          "$b" gh-cn.sh job cancel -h >/dev/null
-          "$b" gh-cn.sh >/dev/null
+          for b in bash /bin/bash; do
+            for cmd in clone pull fetch ls-remote push probe doctor hosts setup status disable config mirror jobs job version; do
+              "$b" gh-cn.sh "$cmd" -h >/dev/null
+            done
+            "$b" install.sh -h >/dev/null
+            "$b" gh-cn.sh hosts update -h >/dev/null
+            "$b" gh-cn.sh hosts restore -h >/dev/null
+            "$b" gh-cn.sh config get -h >/dev/null
+            "$b" gh-cn.sh config set -h >/dev/null
+            "$b" gh-cn.sh config list -h >/dev/null
+            "$b" gh-cn.sh mirror list -h >/dev/null
+            "$b" gh-cn.sh mirror test -h >/dev/null
+            "$b" gh-cn.sh job cancel -h >/dev/null
+            "$b" gh-cn.sh >/dev/null
 
-          for bad in 'definitely-not-a-command' 'clone' 'hosts bogus' 'job -- ../../etc/passwd'; do
-            rc=0
-            # shellcheck disable=SC2086
-            "$b" gh-cn.sh $bad >/dev/null 2>&1 || rc=$?
-            test "$rc" -eq 2
+            for bad in 'definitely-not-a-command' 'clone' 'hosts bogus' 'job -- ../../etc/passwd'; do
+              rc=0
+              # shellcheck disable=SC2086
+              "$b" gh-cn.sh $bad >/dev/null 2>&1 || rc=$?
+              test "$rc" -eq 2
+            done
           done
-        env:
-          BASH_BIN: ${{ matrix.bash_bin }}
 
-      - name: 离线回归测试套件（100% mock，不访问外网）
-        run: BASH_BIN="${{ matrix.bash_bin }}" bash tests/run-tests.sh
+      - name: 离线回归测试套件（默认 bash + 系统 /bin/bash，100% mock 不访问外网）
+        run: |
+          set -euo pipefail
+          # 显式跑默认 bash 与 /bin/bash 两套全量；macOS 上两者均为系统 bash 3.2（同一台 runner 内完成）
+          BASH_BIN=bash bash tests/run-tests.sh
+          BASH_BIN=/bin/bash bash tests/run-tests.sh
 
       - name: 安装器隔离测试与离线状态冒烟
         run: |
           set -euo pipefail
-          export HOME="$(mktemp -d)"
-          export BASH_BIN="$BASH_BIN"
-
-          "$BASH_BIN" gh-cn.sh status --json > "$HOME/status.json"
-          python3 - <<'PY'
+          top_home="$(mktemp -d)"
+          for BASH_BIN in bash /bin/bash; do
+            export BASH_BIN
+            sub_home="$top_home/$(basename "$BASH_BIN")-suite"
+            mkdir -p "$sub_home"
+            (
+              export HOME="$sub_home"
+              "$BASH_BIN" gh-cn.sh status --json > "$HOME/status.json"
+              python3 - <<'PY'
           import json, os
           d = json.load(open(os.path.join(os.environ['HOME'], 'status.json')))
           assert d['route'] == 'auto', d
@@ -109,24 +113,24 @@ jobs:
           assert d['mirror_base'].startswith('https://'), d
           PY
 
-          test "$("$BASH_BIN" gh-cn.sh jobs --json)" = "[]"
-          "$BASH_BIN" gh-cn.sh config set route direct >/dev/null
-          test "$("$BASH_BIN" gh-cn.sh config get route)" = "direct"
-          "$BASH_BIN" gh-cn.sh config set route auto >/dev/null
-          "$BASH_BIN" gh-cn.sh mirror list | grep -q '当前配置镜像'
-          "$BASH_BIN" gh-cn.sh clone https://github.com/octocat/Hello-World.git "$HOME/ci-clone" --dry-run > "$HOME/plan.txt"
-          grep -q '仅当仓库公开' "$HOME/plan.txt"
-          test ! -e "$HOME/ci-clone"
+              test "$("$BASH_BIN" gh-cn.sh jobs --json)" = "[]"
+              "$BASH_BIN" gh-cn.sh config set route direct >/dev/null
+              test "$("$BASH_BIN" gh-cn.sh config get route)" = "direct"
+              "$BASH_BIN" gh-cn.sh config set route auto >/dev/null
+              "$BASH_BIN" gh-cn.sh mirror list | grep -q '当前配置镜像'
+              "$BASH_BIN" gh-cn.sh clone https://github.com/octocat/Hello-World.git "$HOME/ci-clone" --dry-run > "$HOME/plan.txt"
+              grep -q '仅当仓库公开' "$HOME/plan.txt"
+              test ! -e "$HOME/ci-clone"
 
-          prefix="$HOME/.local/bin"
-          "$BASH_BIN" install.sh --prefix "$prefix" >/dev/null
-          test -f "$prefix/gh-cn"
-          test ! -L "$prefix/gh-cn"
-          test "$("$prefix/gh-cn" -v)" = "$("$BASH_BIN" gh-cn.sh -v)"
-          "$BASH_BIN" install.sh --uninstall --prefix "$prefix" >/dev/null
-          test ! -e "$prefix/gh-cn"
-        env:
-          BASH_BIN: ${{ matrix.bash_bin }}
+              prefix="$HOME/.local/bin"
+              "$BASH_BIN" install.sh --prefix "$prefix" >/dev/null
+              test -f "$prefix/gh-cn"
+              test ! -L "$prefix/gh-cn"
+              test "$("$prefix/gh-cn" -v)" = "$("$BASH_BIN" gh-cn.sh -v)"
+              "$BASH_BIN" install.sh --uninstall --prefix "$prefix" >/dev/null
+              test ! -e "$prefix/gh-cn"
+            )
+          done
 
       - name: ShellCheck（error/warning 零容忍）
         if: runner.os == 'Linux'

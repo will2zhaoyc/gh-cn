@@ -56,6 +56,16 @@ ssh ecs '
 > - `/usr/local/share/doc/gh-cn/development-AGENTS.md` — 二次开发约束（修改 `gh-cn.sh` 代码前阅读）
 > - `/usr/local/share/doc/gh-cn/CHANGELOG.md` — 修复清单
 
+### 方式 2：从 GitHub 正式 Release 资产安装（不克隆仓库时）
+
+GitHub Release 页面（如 `v1.1.0`）提供 `gh-cn.sh`、`install.sh`、`SHA256SUMS` 三个文件：
+
+1. 下载后在本地先校验完整性：`shasum -a 256 -c SHA256SUMS`（Linux 上用 `sha256sum -c`）。
+2. 上传到 ECS 同一临时目录后执行：`sudo ./install.sh --system`。
+3. 装完核对二进制与官方资产哈希一致：`sha256sum /usr/local/bin/gh-cn`，应与 `SHA256SUMS` 中 `gh-cn.sh` 的值完全相同。
+
+> **实测提醒（2026-12-30）**：从阿里云北京 ECS 直接 `curl https://github.com/.../releases/download/...` 会跳转到 `release-assets.githubusercontent.com` 并经常超时（实测 45s 无首字节返回）。推荐在本地电脑用 `gh release download v1.1.0 --repo will2zhaoyc/gh-cn` 下载并先本地校验 `SHA256SUMS`，再 `scp` 上传到 ECS 校验安装；不要把 ECS 未下完或半截下载的文件直接拿去安装。
+
 ### 以 `ecs-user` 身份初始化配置（不要全程 sudo）
 
 ```bash
