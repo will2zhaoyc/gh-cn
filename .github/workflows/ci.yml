@@ -113,7 +113,7 @@ jobs:
           "$BASH_BIN" gh-cn.sh config set route direct >/dev/null
           test "$("$BASH_BIN" gh-cn.sh config get route)" = "direct"
           "$BASH_BIN" gh-cn.sh config set route auto >/dev/null
-          "$BASH_BIN" gh-cn.sh mirror list | grep -q 'mirror_base'
+          "$BASH_BIN" gh-cn.sh mirror list | grep -q '当前配置镜像'
           "$BASH_BIN" gh-cn.sh clone https://github.com/octocat/Hello-World.git "$HOME/ci-clone" --dry-run > "$HOME/plan.txt"
           grep -q '仅当仓库公开' "$HOME/plan.txt"
           test ! -e "$HOME/ci-clone"
